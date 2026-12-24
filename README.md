@@ -6,6 +6,6 @@ A small, original browser-based rhythm platformer built with plain HTML, CSS, an
 
 Open `index.html` in a browser. Press **Space**, **Up**, **W**, click, or tap to jump. Avoid the spikes and blocks, and press **R** to restart.
 
-## Publish
+## Host with GitHub Pages
 
-This repository is configured for GitHub Pages via the `index.html` at the root. Visit **Settings → Pages** and choose **Deploy from a branch**, then select `main` and `/ (root)` to host it.
+The game is ready to host from the repository root. To publish it as a website, open **Settings → Pages**, choose **Deploy from a branch**, then select `main` and `/ (root)`. GitHub will provide the site URL after Pages is enabled.
