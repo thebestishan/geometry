@@ -4,7 +4,7 @@ A small, original browser-based rhythm platformer built with plain HTML, CSS, an
 
 ## Play
 
-Open `index.html` in a browser. Press **Space**, **Up**, **W**, click, or tap to jump. Avoid the spikes and blocks, and press **R** to restart.
+Open `index.html` in a browser and choose a level. **First Steps**, **Skyline**, and **Overdrive** each have their own obstacle course, speed, and color theme. Press **Space**, **Up**, **W**, click, or tap to jump. Avoid the spikes and blocks, and press **R** to restart. Best progress is saved separately for each level.
 
 ## Host with GitHub Pages
 
