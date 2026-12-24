@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1024">
+  <title>Geometry — Neon Run</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #080c1c; color: #f4f6ff; }
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; margin: 0; display: grid; place-items: center; padding: 24px; background: radial-gradient(ellipse at 50% 10%, #22285c 0, #10152e 42%, #080c1c 100%); }
+    .shell { width: min(100%, 960px); }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 0 0 14px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .mark { width: 40px; height: 40px; display: grid; place-items: center; color: #09101b; font-size: 23px; font-weight: 900; background: #51f5d0; box-shadow: 0 0 24px #51f5d077; transform: rotate(-8deg); }
+    h1 { margin: 0; font-size: clamp(20px, 4vw, 28px); letter-spacing: .12em; text-transform: uppercase; }
+    .sub { margin-top: 3px; color: #99a5d1; font-size: 12px; letter-spacing: .13em; text-transform: uppercase; }
+    .hud { display: flex; gap: 8px; align-items: center; }
+    .pill { min-width: 82px; padding: 9px 12px; border: 1px solid #ffffff20; border-radius: 10px; background: #131a36cc; color: #c7d1fa; text-align: center; font-size: 12px; }
+    .pill b { display: block; margin-top: 2px; color: #fff; font-size: 16px; }
+    .frame { position: relative; overflow: hidden; border: 1px solid #7986ff55; border-radius: 16px; background: #111735; box-shadow: 0 24px 80px #0008, 0 0 35px #5968ff20; }
+    canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; touch-action: manipulation; }
+    .overlay { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; background: #070b1dbb; text-align: center; transition: opacity .2s; }
+    .overlay.hidden { opacity: 0; pointer-events: none; }
+    .card { max-width: 440px; }
+    .card h2 { margin: 0 0 9px; font-size: clamp(26px, 6vw, 44px); letter-spacing: .08em; text-transform: uppercase; text-shadow: 0 0 28px #45eac588; }
+    .card p { margin: 0 auto 18px; color: #bdc7ec; line-height: 1.55; }
+    button { appearance: none; padding: 12px 24px; border: 0; border-radius: 9px; background: #51f5d0; color: #08121c; font: inherit; font-weight: 850; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; box-shadow: 0 7px 25px #51f5d044; }
+    button:hover { background: #8affdf; transform: translateY(-1px); }
+    .help { display: flex; justify-content: space-between; gap: 12px; margin: 12px 2px 0; color: #8792bd; font-size: 12px; }
+    kbd { padding: 3px 6px; border: 1px solid #ffffff2b; border-radius: 5px; background: #171e3e; color: #d8defc; font: inherit; }
+    @media (max-width: 560px) { body { padding: 14px; } header { align-items: flex-start; } .hud { gap: 5px; } .pill { min-width: 62px; padding: 7px; font-size: 10px; } .pill b { font-size: 14px; } .help { flex-direction: column; } }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div class="brand"><div class="mark" aria-hidden="true">◆</div><div><h1>Geometry</h1><div class="sub">Neon Run</div></div></div>
+      <div class="hud" aria-label="Game stats"><div class="pill">BEST<b id="best">0%</b></div><div class="pill">RUN<b id="progress">0%</b></div></div>
+    </header>
+    <section class="frame" aria-label="Geometry platform game">
+      <canvas id="game" width="960" height="540" aria-label="Game canvas"></canvas>
+      <div class="overlay" id="overlay"><div class="card"><h2 id="title">Ready?</h2><p id="message">Jump over the spikes and blocks. How far can you get?</p><button id="start">Start run</button></div></div>
+    </section>
+    <div class="help"><span><kbd>SPACE</kbd> / <kbd>↑</kbd> / click / tap to jump</span><span>Press <kbd>R</kbd> to restart</span></div>
+  </main>
+<script>
+(() => {
+  const canvas = document.querySelector('#game');
+  const ctx = canvas.getContext('2d');
+  const overlay = document.querySelector('#overlay');
+  const title = document.querySelector('#title');
+  const message = document.querySelector('#message');
+  const startButton = document.querySelector('#start');
+  const progressLabel = document.querySelector('#progress');
+  const bestLabel = document.querySelector('#best');
+  const W = canvas.width, H = canvas.height, floor = 430;
+  const player = { x: 170, y: floor - 34, size: 34, vy: 0, rotation: 0, grounded: true };
+  const speed = 5.2, gravity = 0.68, jump = -13.2, levelLength = 7200;
+  let obstacles = [], distance = 0, best = Number(localStorage.getItem('geometry-best') || 0);
+  let running = false, dead = false, lastTime = 0, raf = 0;
+  bestLabel.textContent = `${best}%`;
+
+  function buildLevel() {
+    obstacles = [];
+    const pattern = [
+      [600,'spike'], [900,'spike'], [1190,'block'], [1500,'spike'], [1740,'spike'], [1776,'spike'],
+      [2110,'block'], [2440,'spike'], [2700,'spike'], [2736,'spike'], [3030,'block'], [3380,'spike'],
+      [3650,'spike'], [3686,'spike'], [3722,'spike'], [4080,'block'], [4450,'spike'], [4720,'block'],
+      [5050,'spike'], [5086,'spike'], [5420,'spike'], [5690,'block'], [6010,'spike'], [6046,'spike'], [6380,'block'], [6680,'spike']
+    ];
+    obstacles = pattern.map(([x, type]) => ({ x, type, w: type === 'block' ? 42 : 32, h: type === 'block' ? 42 : 34 }));
+  }
+  function reset() { distance = 0; player.y = floor - player.size; player.vy = 0; player.rotation = 0; player.grounded = true; dead = false; buildLevel(); }
+  function begin() { cancelAnimationFrame(raf); reset(); running = true; overlay.classList.add('hidden'); lastTime = performance.now(); raf = requestAnimationFrame(loop); }
+  function jumpNow() { if (!running) { if (dead || overlay.classList.contains('hidden') === false) begin(); return; } if (player.grounded) { player.vy = jump; player.grounded = false; } }
+  function endRun() {
+    running = false; dead = true; cancelAnimationFrame(raf);
+    const pct = Math.min(100, Math.floor(distance / levelLength * 100));
+    if (pct > best) { best = pct; localStorage.setItem('geometry-best', String(best)); bestLabel.textContent = `${best}%`; }
+    title.textContent = 'Crashed!'; message.textContent = `You made it ${pct}% of the run. Take another shot!`; startButton.textContent = 'Try again'; overlay.classList.remove('hidden');
+  }
+  function win() { running = false; cancelAnimationFrame(raf); best = 100; localStorage.setItem('geometry-best', '100'); bestLabel.textContent = '100%'; title.textContent = 'Level clear!'; message.textContent = 'Perfect run. You made it to the end!'; startButton.textContent = 'Play again'; overlay.classList.remove('hidden'); }
+  function drawBackground() {
+    const gradient = ctx.createLinearGradient(0, 0, 0, H); gradient.addColorStop(0, '#141c43'); gradient.addColorStop(1, '#090e24'); ctx.fillStyle = gradient; ctx.fillRect(0,0,W,H);
+    ctx.save(); ctx.strokeStyle = '#6173d51c'; ctx.lineWidth = 1;
+    const shift = (distance * .35) % 48;
+    for (let x = -shift; x < W; x += 48) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+    for (let y = 12; y < floor; y += 48) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+    for (let i=0;i<35;i++) { const x = (i*137 - distance*.18 % W + W*2) % W; const y = (i*71)%330 + 25; ctx.fillStyle = '#b6c5ff66'; ctx.fillRect(x,y,2,2); }
+    ctx.restore();
+    ctx.fillStyle = '#151e43'; ctx.fillRect(0,floor,W,H-floor);
+    ctx.fillStyle = '#51f5d0'; ctx.shadowColor = '#51f5d0'; ctx.shadowBlur = 14; ctx.fillRect(0,floor,W,3); ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#5464ae33'; ctx.lineWidth = 1;
+    for (let x = -((distance*.75)%42); x < W; x += 42) { ctx.beginPath(); ctx.moveTo(x,floor+3); ctx.lineTo(x-24,H); ctx.stroke(); }
+  }
+  function draw() {
+    drawBackground();
+    for (const o of obstacles) {
+      const x = o.x - distance + player.x;
+      if (x < -60 || x > W+60) continue;
+      ctx.save(); ctx.shadowColor = '#ff4fa3'; ctx.shadowBlur = 16; ctx.fillStyle = '#ff4f9a'; ctx.strokeStyle = '#ffb3d3'; ctx.lineWidth = 2;
+      if (o.type === 'spike') { ctx.beginPath(); ctx.moveTo(x-o.w/2,floor); ctx.lineTo(x,floor-o.h); ctx.lineTo(x+o.w/2,floor); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+      else { ctx.fillRect(x-o.w/2,floor-o.h,o.w,o.h); ctx.strokeRect(x-o.w/2,floor-o.h,o.w,o.h); ctx.fillStyle='#ffd1e5'; ctx.fillRect(x-o.w/2+8,floor-o.h+8,7,7); ctx.fillRect(x+5,floor-o.h+8,7,7); }
+      ctx.restore();
+    }
+    ctx.save(); ctx.translate(player.x, player.y + player.size/2); ctx.rotate(player.rotation); ctx.shadowColor = '#51f5d0'; ctx.shadowBlur = 20; ctx.fillStyle = '#51f5d0'; ctx.fillRect(-player.size/2,-player.size/2,player.size,player.size); ctx.shadowBlur = 0; ctx.strokeStyle = '#c5fff2'; ctx.lineWidth = 2; ctx.strokeRect(-player.size/2,-player.size/2,player.size,player.size); ctx.fillStyle='#11253a'; ctx.fillRect(-8,-7,5,5); ctx.fillRect(4,-7,5,5); ctx.restore();
+    const pct = Math.min(100, Math.floor(distance/levelLength*100)); progressLabel.textContent = `${pct}%`;
+    ctx.fillStyle='#ffffff22'; ctx.fillRect(24,24,W-48,5); ctx.fillStyle='#51f5d0'; ctx.fillRect(24,24,(W-48)*pct/100,5);
+  }
+  function loop(now) {
+    if (!running) return;
+    const dt = Math.min((now-lastTime)/16.67, 2); lastTime = now;
+    distance += speed*dt;
+    player.vy += gravity*dt; player.y += player.vy*dt;
+    if (player.y >= floor-player.size) { player.y=floor-player.size; player.vy=0; player.grounded=true; player.rotation=Math.round(player.rotation/(Math.PI/2))*(Math.PI/2); }
+    else { player.grounded=false; player.rotation += .085*dt; }
+    const px = player.x, inset = 5;
+    for (const o of obstacles) {
+      const ox = o.x-distance+player.x;
+      if (o.type === 'block') {
+        if (px+player.size/2-inset > ox-o.w/2 && px-player.size/2+inset < ox+o.w/2 && player.y+player.size-inset > floor-o.h) { endRun(); break; }
+      } else {
+        const near = Math.abs(px-ox) < o.w/2+player.size/2-inset;
+        if (near && player.y+player.size-inset > floor-o.h+8) { endRun(); break; }
+      }
+    }
+    draw();
+    if (running && distance >= levelLength) { win(); return; }
+    if (running) raf = requestAnimationFrame(loop);
+  }
+  startButton.addEventListener('click', begin);
+  canvas.addEventListener('pointerdown', jumpNow);
+  window.addEventListener('keydown', event => {
+    if (['Space','ArrowUp','KeyW'].includes(event.code)) { event.preventDefault(); if (event.repeat) return; jumpNow(); }
+    if (event.code === 'KeyR') { event.preventDefault(); begin(); }
+  });
+  reset(); draw();
+})();
+</script>
+</body>
+</html>
